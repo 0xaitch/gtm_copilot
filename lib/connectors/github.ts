@@ -225,3 +225,54 @@ export async function githubOrgMembers(owner: string, max = 10): Promise<Omit<Gh
   const people = await Promise.all(logins.map((login) => gh<Omit<GhPerson, "contributions">>(`/users/${login}`, state)));
   return people.filter((p): p is Omit<GhPerson, "contributions"> => !!p);
 }
+
+/* ---------------- security firms (onboarding) ---------------- */
+
+const REPORT_REPO = /audit|report|publication|portfolio|security-review|reviews/i;
+const REPORT_FILE = /\.(pdf|md)$/i;
+const NOT_A_REPORT = /(^|\/)(readme|license|contributing|changelog|code_of_conduct|security)\.md$/i;
+
+export interface GhReportFile { path: string; url: string }
+
+/**
+ * A security firm's published reports: files in its repos named like "audits", "reports" or
+ * "publications" (a common way firms publish their work). 2–3 requests per repo, at most 2 repos.
+ */
+export async function githubReportFiles(owner: string): Promise<{ repo: string; files: GhReportFile[] }[]> {
+  const state = { rateLimited: false };
+  const repos = ((await gh<GhRepo[]>(`/orgs/${owner}/repos?per_page=100`, state))
+    ?? (await gh<GhRepo[]>(`/users/${owner}/repos?per_page=100`, state)) ?? [])
+    .filter((r) => !r.fork && REPORT_REPO.test(r.name));
+  const out: { repo: string; files: GhReportFile[] }[] = [];
+  for (const r of repos.sort((a, b) => b.pushed_at.localeCompare(a.pushed_at)).slice(0, 2)) {
+    const tree = await gh<{ tree: { path: string; type: string }[] }>(
+      `/repos/${r.full_name}/git/trees/${encodeURIComponent(r.default_branch)}?recursive=1`, state);
+    const files = (tree?.tree ?? [])
+      .filter((t) => t.type === "blob" && REPORT_FILE.test(t.path) && !NOT_A_REPORT.test(t.path))
+      .map((t) => ({ path: t.path, url: `${r.html_url}/blob/${r.default_branch}/${t.path.split("/").map(encodeURIComponent).join("/")}` }));
+    // a repo of PDFs is reports; a repo of markdown is only reports if there's no PDF at all
+    const pdfs = files.filter((f) => /\.pdf$/i.test(f.path));
+    out.push({ repo: r.html_url, files: pdfs.length ? pdfs : files });
+  }
+  return out;
+}
+
+/** How many people publicly list themselves as members of the org (one request; max 100). */
+export async function githubPublicMemberCount(owner: string): Promise<number | null> {
+  const state = { rateLimited: false };
+  const members = await gh<{ login: string; type: string }[]>(`/orgs/${owner}/public_members?per_page=100`, state);
+  return members ? members.filter((m) => m.type === "User").length : null;
+}
+
+/** GitHub-verified: is `user` a public member of `org`? (204 = yes, 404 = no). null when unknown. */
+export async function githubIsPublicMember(org: string, user: string): Promise<boolean | null> {
+  if (githubRateLimited() || !/^[A-Za-z0-9-]{1,39}$/.test(org) || !/^[A-Za-z0-9-]{1,39}$/.test(user)) return null;
+  const headers: Record<string, string> = { accept: "application/vnd.github+json", "user-agent": "security-gtm-copilot" };
+  if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  try {
+    const res = await fetch(`${API}/orgs/${org}/public_members/${user}`, { headers, signal: AbortSignal.timeout(10_000) });
+    return res.status === 204 ? true : res.status === 404 ? false : null;
+  } catch {
+    return null;
+  }
+}

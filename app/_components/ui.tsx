@@ -122,6 +122,36 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg"
   return <span className={`inline-flex shrink-0 items-center justify-center font-semibold ${dims} ${pick}`}>{initials}</span>;
 }
 
+/**
+ * Brand mark: a lime gradient tile with a soft glow, holding a dark shield with a lime crosshair
+ * (security + targeting). The glow brightens and the tile lifts slightly on hover.
+ */
+export function Logo({ tagline = true }: { tagline?: boolean }) {
+  return (
+    <span className="group flex items-center gap-3">
+      <span className="relative inline-flex h-10 w-10 shrink-0">
+        <span aria-hidden className="absolute -inset-1 rounded-2xl bg-accent opacity-30 blur-md transition duration-300 group-hover:opacity-60" />
+        <span className="relative inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-linear-to-br from-[#eaff9c] via-accent to-[#78c31a] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-2px_6px_rgb(0_0_0/0.18)] ring-1 ring-black/20 transition duration-300 group-hover:-translate-y-px group-hover:scale-[1.04]">
+          <span aria-hidden className="absolute inset-x-1 top-0.5 h-1/2 rounded-t-lg bg-linear-to-b from-white/40 to-transparent" />
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden className="relative">
+            <path d="M12 2.6l7.4 3v5.9c0 4.6-3.1 7.9-7.4 9.9-4.3-2-7.4-5.3-7.4-9.9V5.6l7.4-3z" fill="#0b1000" />
+            <circle cx="12" cy="11.6" r="3.6" fill="none" stroke="#c3f23d" strokeWidth="1.6" />
+            <path d="M12 6.4v2.2M12 14.6v2.2M6.8 11.6H9M15 11.6h2.2" stroke="#c3f23d" strokeWidth="1.6" strokeLinecap="round" />
+            <circle cx="12" cy="11.6" r="1.1" fill="#c3f23d" />
+          </svg>
+        </span>
+      </span>
+      <span className="flex flex-col text-left leading-none">
+        <span className="text-[17px] font-semibold tracking-tight">
+          Security GTM{" "}
+          <span className="bg-linear-to-r from-accent via-[#dcff7a] to-[#8be8b0] bg-clip-text text-transparent">Copilot</span>
+        </span>
+        {tagline && <span className="mt-1.5 hidden text-[10px] font-medium uppercase tracking-[0.24em] text-faint sm:block">Prospect intelligence</span>}
+      </span>
+    </span>
+  );
+}
+
 export const xUrl = (handle: string) => `https://x.com/${handle.replace(/^@/, "")}`;
 
 /* ---------------- icons (inline, stroke = currentColor) ---------------- */

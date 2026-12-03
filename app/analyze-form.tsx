@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useFirmProfile } from "./_components/firm-store";
 import { Landing } from "./_components/landing";
 import { Progress } from "./_components/progress";
 import { Report, type RunMeta } from "./_components/report";
 import { SearchBar } from "./_components/search-bar";
 import type { AnalysisResult, PlaybookInfo, ProgressEvent } from "./_components/types";
-import { Icon } from "./_components/ui";
+import { Logo } from "./_components/ui";
 
 /**
  * Runs an analysis, streaming one progress line per pipeline stage, then the result.
@@ -58,6 +60,7 @@ export function AnalyzeForm({ initialQuery, playbook }: { initialQuery?: string;
   const [cancelled, setCancelled] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const firm = useFirmProfile();
 
   async function run(q: string, h: string) {
     const ac = new AbortController();
@@ -152,17 +155,20 @@ export function AnalyzeForm({ initialQuery, playbook }: { initialQuery?: string;
     <div className="flex flex-1 flex-col">
       <header className="sticky top-0 z-20 border-b border-line bg-bg/80 backdrop-blur">
         <div className="mx-auto flex w-full max-w-[90rem] items-center gap-6 px-6 py-3.5">
-          <button onClick={home} className="flex shrink-0 items-center gap-3" aria-label="New search">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-accent-ink"><Icon.shieldCheck width={20} height={20} /></span>
-            <span className="text-lg font-semibold tracking-tight">Security GTM Copilot</span>
+          <button onClick={home} className="shrink-0 rounded-xl focus-visible:outline-2 focus-visible:outline-accent" aria-label="Security GTM Copilot — new search">
+            <Logo />
           </button>
           {!landing && (
             <div className="hidden max-w-2xl flex-1 md:block">
               <SearchBar size="sm" value={input} onChange={setInput} onSubmit={() => start(input)} loading={loading} inputRef={inputRef} />
             </div>
           )}
+          <Link href="/onboarding" className={`ml-auto inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-1.5 text-sm transition ${firm ? "border-line-2 text-muted hover:border-accent/40 hover:text-ink" : "border-accent/40 bg-accent/[0.06] text-accent hover:bg-accent/10"}`}
+            title={firm ? "Edit your firm profile" : "Tell us about your firm to tailor every analysis"}>
+            {firm ? <>Firm · <span className="text-ink">{firm.company.name}</span>{firm.verification.level !== "unverified" && <span className="h-2 w-2 rounded-full bg-accent" />}</> : "Set up your firm"}
+          </Link>
           {playbook && (
-            <span className="ml-auto hidden items-center gap-2 rounded-full border border-line-2 px-4 py-1.5 text-sm text-muted sm:inline-flex"
+            <span className="hidden items-center gap-2 rounded-full border border-line-2 px-4 py-1.5 text-sm text-muted sm:inline-flex"
               title="Services, triggers, buyer roles and templates come from this playbook">
               <span className="h-2 w-2 rounded-full bg-accent" /> Playbook loaded · {playbook.services} services
             </span>
