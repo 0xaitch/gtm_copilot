@@ -5,7 +5,9 @@ import { extractLinks, extractSiteName, extractTitle, extractXHandles, isLocalTa
 import { brandName, coreHandle, findProtocolByDomain, findProtocolByHandleFuzzy, findProtocolByTwitter, siteOrigin } from "@/lib/connectors/defillama";
 import { githubOrgForHandle } from "@/lib/connectors/github";
 import { parseXHandle, websiteOf } from "@/lib/connectors/x";
+import { parseContractInput } from "@/lib/connectors/contract";
 import type { Step } from "../types";
+import { resolveContract } from "./resolve-contract";
 import { newId, pickProjectName, rootDomain } from "../util";
 
 /** DefiLlama often lists the dApp (app.x.xyz); the marketing site at the root has the team, docs and socials. */
@@ -51,8 +53,13 @@ function classifyLinks(links: string[]) {
 
 export const resolve: Step = {
   name: "resolve",
-  async run(ctx, { fetcher, now, x }) {
+  async run(ctx, deps) {
+    const { fetcher, now, x } = deps;
     const raw = ctx.input.raw.trim();
+    // a contract address (or an explorer link to one) → read the contract, then find its website
+    const contract = parseContractInput(raw);
+    if (contract) return resolveContract(ctx, deps, contract, (site) => resolve.run({ ...ctx, input: { raw: site } }, deps));
+
     const handle = parseXHandle(raw);
     let website: string | undefined;
     let xHandle: string | undefined;

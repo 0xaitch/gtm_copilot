@@ -6,6 +6,8 @@ import type {
   Confidence, Fact, Posture, PostureStatus, Profile, ServiceScore, SubScores, Trigger,
 } from "@/lib/domain/types";
 import type { Rubrik, ServiceDef, TicketBand, TriggerDef } from "@/lib/rubrik/schema";
+import type { FirmProfile } from "@/lib/onboarding/profile";
+import { firmAdjustments, type ProjectFit } from "@/lib/onboarding/tailor";
 
 const DAY = 86_400_000;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -100,10 +102,10 @@ export function hasLiveVerifiedTrigger(
 const BAND_THRESHOLD_USD: Record<TicketBand, number> = {
   low: 250_000, mid: 2_000_000, high: 10_000_000, custom: 5_000_000,
 };
-export function payScore(profile: Profile, band: TicketBand): number {
+export function payScore(profile: Profile, band: TicketBand, thresholdUsd?: number): number {
   const capacity = Math.max(profile.fundingUsd ?? 0, (profile.tvlUsd ?? 0) * 0.1);
   if (capacity === 0) return profile.backed ? 6 : 4; // investor-backed but amount unknown → moderate
-  const ratio = capacity / BAND_THRESHOLD_USD[band];
+  const ratio = capacity / (thresholdUsd ?? BAND_THRESHOLD_USD[band]);
   if (ratio >= 1) return 10;
   if (ratio >= 0.5) return 7;
   if (ratio >= 0.2) return 5;
@@ -146,6 +148,8 @@ export interface ScoreInput {
   posture: Posture[];
   rubrik: Rubrik;
   now: Date;
+  /** The security firm running the analysis, and how this project fits it. */
+  firm?: { profile: FirmProfile; fit: ProjectFit };
 }
 
 export function scoreService(service: ServiceDef, input: ScoreInput): ServiceScore {
@@ -154,12 +158,15 @@ export function scoreService(service: ServiceDef, input: ScoreInput): ServiceSco
 
   const status = posture.find((p) => p.service === service.key)?.status ?? "unknown";
   const timing = timingScore(triggers, rubrik, service.key, now);
+  const adj = input.firm
+    ? firmAdjustments(service, input.firm.profile, input.firm.fit, estimateValueUsd(service, profile, rubrik))
+    : undefined;
 
   const sub: SubScores = {
-    need: needScore(profile, service),
+    need: clamp(needScore(profile, service) + (adj?.needDelta ?? 0), 0, 10),
     gap: gapScore(status),
     timing: timing.score,
-    pay: payScore(profile, service.ticketBand),
+    pay: payScore(profile, service.ticketBand, adj?.payThresholdUsd),
     reach: reachScore(profile, service),
   };
 
@@ -176,6 +183,10 @@ export function scoreService(service: ServiceDef, input: ScoreInput): ServiceSco
   if (!hasVerifiedTrigger && final > caps.noVerifiedTrigger) {
     final = caps.noVerifiedTrigger; capApplied = capApplied ?? "no_verified_trigger";
   }
+  // The firm's own limits (outside its ideal clients, stack, deal size…): the tightest one wins.
+  for (const n of adj?.notes ?? []) {
+    if (n.effect === "cap" && n.cap !== undefined && final > n.cap) { final = n.cap; capApplied = "firm_fit"; }
+  }
 
   return {
     service: service.key,
@@ -184,6 +195,7 @@ export function scoreService(service: ServiceDef, input: ScoreInput): ServiceSco
     capApplied,
     final: clamp(Math.round(final), 1, 10),
     confidence: confidenceOf(facts),
+    ...(adj ? { fit: adj.notes } : {}),
   };
 }
 
@@ -196,6 +208,17 @@ export function scoreAll(input: ScoreInput): ServiceScore[] {
 /* ------------------------------------------------------------------ */
 /* Deal value estimate (always an inference)                           */
 /* ------------------------------------------------------------------ */
+
+/** A dollar estimate when the playbook's pricing allows one (needs a code size), else undefined. */
+export function estimateValueUsd(service: ServiceDef, profile: Profile, rubrik: Rubrik): number | undefined {
+  const { fixedTiers, effortFormula } = rubrik.pricing;
+  const loc = profile.codeLoc;
+  if (!loc) return undefined;
+  const tier = fixedTiers.find((t) => t.service === service.key && t.maxLoc && loc <= t.maxLoc);
+  if (tier) return tier.priceUsd;
+  if (effortFormula?.services.includes(service.key)) return Math.ceil(loc / effortFormula.locPerDay) * effortFormula.dayRateUsd;
+  return undefined;
+}
 
 export function estimateValueBand(service: ServiceDef, profile: Profile, rubrik: Rubrik): string {
   const { fixedTiers, effortFormula, minimums } = rubrik.pricing;

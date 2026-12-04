@@ -6,16 +6,63 @@ Selling audits, pentests or SOC 2 to crypto projects usually means hours of manu
 checking the website, GitHub, past audits, funding news, launch dates, and hunting for the right person.
 Most of that time goes to projects that just finished an audit or aren't ready to buy.
 
-This copilot does that research in about 10 seconds. Paste a project's **website** or **X handle**, and
-it returns, for each security service that fits the project:
+This copilot does that research in about 10 seconds. Paste a project's **website**, **X handle** or
+**contract address**, and it returns, for each security service that fits the project:
 
-- a **1–10 likelihood score**, with the reasoning broken down
+- a **1–10 score**, with the reasoning broken down
 - **why now**: dated, sourced events (a raise, a mainnet launch, a new product, an incident)
 - **decision makers** found in public sources, with how sure it is they work there
 - **where to engage**, questions to qualify the lead, and what to research next
 
-It's vendor-agnostic: the services, ideal customer profile, buying signals and pricing come from a config
-file, so any security firm can plug in its own.
+---
+
+## Two ways to use it
+
+### For security firms: reports tailored to what you sell
+
+Enter your firm's website on the home page. The copilot reads your site (services page, reports, GitHub)
+and detects which of 16 services you offer. You check the list, add or remove any, and from then on
+every report ranks **only your services**.
+
+Tailoring goes beyond hiding services. Each report also checks whether the project fits **your** firm:
+
+| Check | Example effect |
+|---|---|
+| Lead service | The service you lead with gets a small boost |
+| Languages and chains | A Rust project scores low for a Solidity-only firm (EVM chains are treated as one family) |
+| Ideal clients and stages | A project outside the segments or stages you prefer is capped or lowered |
+| Minimum deal size | A project too small for your minimum is capped, with the reason shown |
+| Exclusions | Projects matching your exclusions (e.g. anonymous teams) are capped, using the project's own pages only |
+| Capacity | If you're booked out, scores are capped so nothing looks urgent |
+| Incumbents | If a competitor you named already audits the project, it's noted |
+
+Every adjustment appears on the report as a **firm fit** note, so you can see why a score moved. Outreach
+drafts use generic templates written in your firm's tone.
+
+For more, the **full setup** (`/onboarding`) is a 5-step questionnaire: your role, ideal clients, deal
+sizes, capacity, competitors and tone. It also verifies you belong to the firm with a code sent to your
+work email, plus a check against the firm's team page and GitHub organization. The profile is stored in
+your browser only.
+
+### For projects: what security does my project need?
+
+Without a firm set up, the copilot shows the **project view**: all 16 services, ranked by how much the
+project needs each one. Scores here weigh need, coverage gap and timing only, since budget and
+reachability don't matter to the project itself.
+
+Projects can paste a **contract address** (a bare address, `base:0x…`, or an Etherscan-style explorer
+link). The copilot:
+
+- finds where the contract is deployed across 10 EVM chains, using public RPC nodes
+- follows upgradeable proxies to their implementation
+- reads the verified source from Sourcify and counts the project's own lines of code, excluding libraries
+  like OpenZeppelin
+- recognises what the code does (lending, DEX, vault, staking, bridge, NFT, governance, token)
+- finds the project's website through DefiLlama, or through the security contact in the source code,
+  and then runs the full analysis
+
+A wallet address (including EIP-7702 delegated wallets) is rejected with a clear message rather than
+analysed as a contract.
 
 ---
 
@@ -34,6 +81,13 @@ the website, one top GitHub contributor whose bio names the project).
 
 The low audit score is the point. A naive tool would say "big DeFi protocol → pitch an audit." This one
 sees the recent audit coverage and points to the service with an actual gap.
+
+Input: `0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb`, the Morpho contract (project view, run on 4 Dec 2026)
+
+The copilot found the contract on Ethereum, Base and BSC, with verified Solidity 0.8.19 and 678 lines of
+Morpho's own code. It recognised a lending contract, found `morpho.org` through the `security@morpho.org`
+contact in the source, and checked all 16 services. Pentest, wallet/dApp review, monitoring and incident
+response ranked highest. The smart contract audit scored 3, because Morpho is already well audited.
 
 <!-- Add a screenshot here: ![Analysis of pendle.finance](docs/screenshot.png) -->
 
@@ -56,6 +110,12 @@ Two guardrails stop over-confident scores:
 
 - **Recently covered → capped at 3.** Don't pitch an audit to a team that just had one.
 - **No verified, dated trigger → capped at 6.** A high score needs a real "why now", not just a good fit.
+
+When a firm is set up, its **firm fit** checks (see above) can add further caps. Each cap names its reason
+on the report. In the project view, the weights change to need 40%, gap 40% and timing 20%.
+
+Specialist services need specialist evidence. A general audit doesn't count as formal verification, a
+ZK circuit audit or fuzzing, so a project with only general audits shows those as partly covered.
 
 Confidence (high / medium / low) is reported **separately** from the score: a 7/10 built on thin data is
 labelled as such rather than quietly inflated or deflated.
@@ -125,7 +185,7 @@ resolve → discover → collect → extract → enrich → profile → filter (
 
 | Step | File (`lib/pipeline/steps/`) | What it does |
 |---|---|---|
-| resolve | `resolve.ts` | Website or X handle → canonical project. Handle lookup: DefiLlama exact → X API (optional) → GitHub org profile → DefiLlama fuzzy |
+| resolve | `resolve.ts`, `resolve-contract.ts` | Website, X handle or contract address → canonical project. Handle lookup: DefiLlama exact → X API (optional) → GitHub org profile → DefiLlama fuzzy. Contract: deployments, verified source, then website via DefiLlama or the source's contact domain |
 | discover | `discover.ts` | Finds docs, security, team and blog pages (with fallbacks for JavaScript-only sites) |
 | collect | `collect.ts` | Fetches pages through the SSRF guard |
 | extract | `extract.ts` | Segments, stage, claims, contacts from page text |
@@ -154,6 +214,22 @@ resolve → discover → collect → extract → enrich → profile → filter (
 | Farcaster via Neynar | free `NEYNAR_API_KEY` | Project account → people it follows; bios for X handles |
 | Bluesky public API | — | People search (bio must name the project and a role) |
 | X API v2 | optional, paid `X_BEARER_TOKEN` | Posts, affiliates, bios |
+| Public EVM RPC nodes (publicnode) | — | Where a contract is deployed, and proxy implementations |
+| Sourcify | — | Verified contract source, compiler and language |
+| Resend | optional `RESEND_API_KEY`, `MAIL_FROM` | Emails the firm verification code (in development the code is shown on screen) |
+
+### Firm profiles
+
+| File | What it does |
+|---|---|
+| `lib/onboarding/discover.ts` | Reads a firm's site and GitHub: services, languages, chains, audit count, clients |
+| `lib/onboarding/profile.ts` | The firm profile schema and the 16 services |
+| `lib/onboarding/service-library.ts` | Generic segments, triggers, personas and outreach templates for each service |
+| `lib/onboarding/tailor.ts` | Builds the firm's config, the project-view config, and the firm fit checks |
+| `lib/onboarding/verify.ts` | Signed, single-use email codes and the team page / GitHub identity check |
+
+The firm's config is built from the firm's own profile plus generic service knowledge. Nothing
+vendor-specific from the default config (product names, claims, prices, clients) reaches another firm.
 
 ### Configuration (the "rubrik")
 
@@ -168,7 +244,7 @@ Requires Node 22 or newer.
 
 ```bash
 npm install
-cp .env.example .env.local   # optional: add NEYNAR_API_KEY, GITHUB_TOKEN
+cp .env.example .env.local   # optional: add NEYNAR_API_KEY, GITHUB_TOKEN, ONBOARDING_SECRET
 npm run dev                  # http://127.0.0.1:3000
 npm test
 ```
@@ -183,6 +259,8 @@ On Windows PowerShell, use `npm.cmd run dev` if script execution is blocked.
 - Passive reads of public data only — no scanning or probing of prospects' infrastructure.
 - API errors return a generic message; details stay in the server log.
 - API keys are read only from `.env.local` (git-ignored) and sent only to their own API.
+- Email verification codes are signed (HMAC), expire, allow 5 attempts and work once. Requests are rate
+  limited. `ONBOARDING_SECRET` is required in production.
 
 ### Roadmap
 
@@ -190,4 +268,9 @@ On Windows PowerShell, use `npm.cmd run dev` if script execution is blocked.
 - [ ] Save analyses and briefs (Supabase schema in `supabase/migrations/`) with auth
 - [ ] Prospect list view and CRM export
 - [ ] Upload a sales playbook → generate the rubrik config
-- [ ] Outreach drafting (the config schema already supports claims and templates)
+- [x] Outreach drafting
+- [x] Firm onboarding with email verification
+- [x] Reports tailored to each firm's services, with firm fit checks
+- [x] Project view and contract address analysis
+- [ ] Non-EVM contracts (Solana, Move chains)
+- [ ] Store firm profiles server-side, so they follow the user across devices

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ProspectBrief, TriggerType } from "@/lib/domain/types";
+import type { FitNote, ProspectBrief, TriggerType } from "@/lib/domain/types";
 import { OutreachCard } from "./outreach";
 import { PeopleTable } from "./people-table";
 import { COVERAGE, describeFact, serviceName, usd, whyNoBrief, type AnalysisResult } from "./types";
@@ -15,7 +15,11 @@ export interface RunMeta { finishedAt: number; seconds: number; hints: string }
 const OTHER = /\s*\(other contact\)$/i;
 const UNVERIFIED = /^\(unverified\)\s*/;
 
-export function Report({ res, meta, onRerun }: { res: AnalysisResult; meta: RunMeta; onRerun: () => void }) {
+/** Project view speaks to the project ("needed now"); firm view to the seller ("hot lead"). */
+const NEED_LABEL = { A: "Needed now", B: "Worth planning", C: "Optional for now" } as const;
+const priorityLabel = (res: AnalysisResult, p: "A" | "B" | "C") => (res.firm ? PRIORITY_LABEL[p] : NEED_LABEL[p]);
+
+export function Report({ res, meta, onRerun, onSetupFirm }: { res: AnalysisResult; meta: RunMeta; onRerun: () => void; onSetupFirm: () => void }) {
   const firstKey = res.briefs[0]?.service ?? res.scores[0]?.service;
   const [selected, setSelected] = useState(firstKey);
   const active = res.scores.some((s) => s.service === selected) ? selected! : firstKey;
@@ -31,11 +35,13 @@ export function Report({ res, meta, onRerun }: { res: AnalysisResult; meta: RunM
         <div className="grid items-start gap-5 lg:grid-cols-12">
           <div className="flex flex-col gap-5 lg:col-span-8">
             <Services res={res} selected={active} onSelect={setSelected} />
+            {res.firm && <FirmFit res={res} service={active} />}
             <Evidence res={res} service={active} />
-            {brief && <NextSteps brief={brief} />}
+            {brief && <NextSteps brief={brief} project={!res.firm} />}
           </div>
           <div className="flex flex-col gap-5 lg:col-span-4">
-            <ContactAndOutreach key={active} res={res} service={active} brief={brief} />
+            {res.contract && <ContractCard c={res.contract} />}
+            <ContactAndOutreach key={active} res={res} service={active} brief={brief} onSetupFirm={onSetupFirm} />
           </div>
         </div>
       )}
@@ -65,6 +71,9 @@ function ReportHeader({ res, meta, onRerun, canOutreach }: { res: AnalysisResult
   return (
     <div>
       <p className="mb-3 text-right text-sm text-faint">
+        {res.firm
+          ? <span className="mr-2 inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/[0.06] px-2.5 py-0.5 text-accent"><span className="h-1.5 w-1.5 rounded-full bg-accent" />Tailored for {res.firm.name}</span>
+          : <span className="mr-2 inline-flex items-center gap-1.5 rounded-full border border-sky-400/30 bg-sky-400/[0.06] px-2.5 py-0.5 text-sky-300" title="No firm set up: every security service is checked"><span className="h-1.5 w-1.5 rounded-full bg-sky-400" />Project view · all {res.rubrik?.services.length ?? ""} services</span>}
         Analyzed {agoText(meta.finishedAt)} · {res.sources.length} sources · {meta.seconds}s
       </p>
       <div className="flex flex-wrap items-center gap-5">
@@ -72,7 +81,7 @@ function ReportHeader({ res, meta, onRerun, canOutreach }: { res: AnalysisResult
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{name}</h1>
-            {top ? <Badge tone={PRIORITY_TONE[top.priority]}>{PRIORITY_LABEL[top.priority]}</Badge> : res.scores.length ? <Badge>No brief yet</Badge> : null}
+            {top ? <Badge tone={PRIORITY_TONE[top.priority]}>{priorityLabel(res, top.priority)}</Badge> : res.scores.length ? <Badge>{res.firm ? "No brief yet" : "Nothing urgent"}</Badge> : null}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {pr.domain && <span className="mr-1 font-mono text-muted">{pr.domain}</span>}
@@ -113,7 +122,9 @@ function Kpis({ res, service }: { res: AnalysisResult; service: string }) {
   const live = b?.whyNow.length ?? 0;
   const verified = b?.whyNow.filter((w) => !UNVERIFIED.test(w.text)).length ?? 0;
   const timingWord = s.sub.timing >= 7 ? "Strong" : s.sub.timing >= 4 ? "Some" : "None yet";
-  const headline = b ? { A: "Pitch this week", B: "Worth a pitch", C: "Low priority" }[b.priority] : "Not ready to pitch";
+  const headline = b
+    ? (res.firm ? { A: "Pitch this week", B: "Worth a pitch", C: "Low priority" } : NEED_LABEL)[b.priority]
+    : res.firm ? "Not ready to pitch" : "Not a priority yet";
   const angle = b ? stripName(b.entryAngle, serviceName(res, service)) : whyNoBrief(res, service);
 
   return (
@@ -121,19 +132,19 @@ function Kpis({ res, service }: { res: AnalysisResult; service: string }) {
       <Card className="flex items-center gap-5 p-5">
         <ScoreRing score={s.final} size={92} />
         <div className="min-w-0">
-          <p className="text-sm text-muted">Priority score · {serviceName(res, service)}</p>
+          <p className="text-sm text-muted">{res.firm ? "Priority score" : "Need score"} · {serviceName(res, service)}</p>
           <p className="text-lg font-semibold">{headline}</p>
           <p className="line-clamp-2 text-sm text-faint" title={angle}>{angle}</p>
         </div>
       </Card>
-      <Kpi label="Playbook fit" value={<>{fmt(s.sub.need)}<span className="text-base font-normal text-faint"> /10</span></>} bar={s.sub.need}
+      <Kpi label={res.firm ? "Firm fit" : "Fit for this project"} value={<>{fmt(s.sub.need)}<span className="text-base font-normal text-faint"> /10</span></>} bar={s.sub.need}
         foot={`${(res.profile?.segments ?? []).join(", ") || "segment unknown"} vs this service's ideal customer`} />
       <Kpi label="Buying intent" value={<span className={s.sub.timing >= 7 ? "text-accent" : s.sub.timing >= 4 ? "text-amber-300" : "text-faint"}>{timingWord}</span>}
         bar={s.sub.timing} barColor="bg-amber-300"
         foot={live ? `${live} live trigger${live === 1 ? "" : "s"}${verified < live ? ` · ${verified} verified` : ""}` : "No dated trigger found"} />
       <Kpi label="Coverage gap" value={<span className={cov.tone === "good" ? "text-accent" : cov.tone === "bad" ? "text-rose-300" : "text-ink"}>{cov.label}</span>}
         bar={s.sub.gap} barColor="bg-sky-400" small
-        foot={post?.lastCoveredAt ? `Last covered ${post.lastCoveredAt.slice(0, 10)}` : s.capApplied ? capText(s.capApplied) : `Budget ${fmt(s.sub.pay)}/10 · Reach ${fmt(s.sub.reach)}/10`} />
+        foot={post?.lastCoveredAt ? `Last covered ${post.lastCoveredAt.slice(0, 10)}` : s.capApplied ? capText(s.capApplied, s.fit) : `Budget ${fmt(s.sub.pay)}/10 · Reach ${fmt(s.sub.reach)}/10`} />
     </div>
   );
 }
@@ -154,8 +165,8 @@ function Kpi({ label, value, bar, barColor, foot, small }: { label: string; valu
 function Services({ res, selected, onSelect }: { res: AnalysisResult; selected: string; onSelect: (k: string) => void }) {
   return (
     <Card className="p-5">
-      <CardHead icon={<Icon.shield />} title="Recommended services"
-        note={`Ranked from your playbook · ${res.rubrik?.services.length ?? res.scores.length} services checked`} />
+      <CardHead icon={<Icon.shield />} title={res.firm ? "Recommended services" : "Security needs"}
+        note={`${res.firm ? `Ranked for ${res.firm.name}` : "Ranked by need"} · ${res.rubrik?.services.length ?? res.scores.length} services checked`} />
       <ol className="mt-4 flex flex-col gap-2">
         {res.scores.map((s, i) => {
           const b = res.briefs.find((x) => x.service === s.service);
@@ -256,11 +267,11 @@ function Evidence({ res, service }: { res: AnalysisResult; service: string }) {
 
 /* ---------------- qualify / research next ---------------- */
 
-function NextSteps({ brief: b }: { brief: ProspectBrief }) {
+function NextSteps({ brief: b, project }: { brief: ProspectBrief; project: boolean }) {
   return (
     <Card className="grid gap-6 p-5 md:grid-cols-2">
       <div>
-        <Label>Qualify on the first call</Label>
+        <Label>{project ? "Questions to settle first" : "Qualify on the first call"}</Label>
         <ul className="flex flex-col gap-2 text-[15px]">
           {b.qualificationQuestions.map((q) => <li key={q} className="flex gap-2"><Icon.check width={16} height={16} className="mt-1 shrink-0 text-accent" />{q}</li>)}
         </ul>
@@ -272,7 +283,7 @@ function NextSteps({ brief: b }: { brief: ProspectBrief }) {
             <ul className="mb-5 flex flex-col gap-2 text-[15px] text-muted">{b.researchNext.map((r) => <li key={r}>{r}</li>)}</ul>
           </>
         )}
-        <Label>Deal size</Label>
+        <Label>{project ? "Typical size of engagement" : "Deal size"}</Label>
         <p className="text-[15px]">{b.estValueBand}</p>
       </div>
     </Card>
@@ -281,7 +292,7 @@ function NextSteps({ brief: b }: { brief: ProspectBrief }) {
 
 /* ---------------- who to contact + outreach ---------------- */
 
-function ContactAndOutreach({ res, service, brief: b }: { res: AnalysisResult; service: string; brief?: ProspectBrief }) {
+function ContactAndOutreach({ res, service, brief: b, onSetupFirm }: { res: AnalysisResult; service: string; brief?: ProspectBrief; onSetupFirm: () => void }) {
   const people = (b?.decisionMakers ?? []).filter((d) => d.found);
   const ranked = [...people.filter((d) => !OTHER.test(d.role)), ...people.filter((d) => OTHER.test(d.role))];
   const toFind = (b?.decisionMakers ?? []).filter((d) => !d.found).map((d) => d.role);
@@ -323,7 +334,18 @@ function ContactAndOutreach({ res, service, brief: b }: { res: AnalysisResult; s
         )}
       </Card>
 
-      {b ? (
+      {!res.firm ? (
+        <Card className="p-5">
+          <CardHead icon={<Icon.send />} title="Are you a security firm?" />
+          <p className="mt-3 text-sm text-muted">
+            This is the project view: every security service, ranked by what {res.profile?.name ?? "this project"} needs.
+            Add your firm&apos;s website on the home page to rank only what you sell and get outreach drafts in your voice.
+          </p>
+          <Button variant="primary" onClick={onSetupFirm} className="mt-4">
+            Tailor to my firm <Icon.arrow width={16} height={16} />
+          </Button>
+        </Card>
+      ) : b ? (
         <OutreachCard templates={templates} serviceName={name}
           project={res.profile?.name ?? res.project.name ?? res.project.domain ?? "your project"}
           contactName={contact?.name ?? contact?.handle} trigger={bestTrigger(res, b)} />
@@ -334,6 +356,32 @@ function ContactAndOutreach({ res, service, brief: b }: { res: AnalysisResult; s
         </Card>
       )}
     </>
+  );
+}
+
+/* ---------------- contract (when the input was an address) ---------------- */
+
+function ContractCard({ c }: { c: NonNullable<AnalysisResult["contract"]> }) {
+  const p = c.primary;
+  if (!p) return null;
+  const rows: [string, React.ReactNode][] = [
+    ["Deployed on", c.deployments.map((d) => d.chain.name).join(", ")],
+    ["Source", p.verified ? <span className="text-accent">Verified{p.match === "exact_match" ? " (exact match)" : ""}</span> : <span className="text-rose-300">Not verified</span>],
+    ...(p.language ? [["Language", `${p.language}${p.compiler ? ` · ${p.compiler.split("+")[0]}` : ""}`] as [string, React.ReactNode]] : []),
+    ...(p.ownLoc ? [["Own code", `${p.ownLoc.toLocaleString()} lines (libraries excluded)`] as [string, React.ReactNode]] : []),
+    ["Upgradeable", p.implementation ? <span className="text-amber-300">Yes: proxy → {p.implementation.slice(0, 6)}…{p.implementation.slice(-4)}</span> : "No proxy found"],
+    ...(c.features.filter((f) => f !== "upgradeable").length ? [["Looks like", c.features.filter((f) => f !== "upgradeable").join(", ")] as [string, React.ReactNode]] : []),
+  ];
+  return (
+    <Card className="p-5">
+      <CardHead icon={<Icon.doc />} tone="violet" title={p.name ?? "Contract"} note={<ExtLink href={`${p.chain.explorer}${c.address}`} className="font-mono text-faint">{c.address.slice(0, 6)}…{c.address.slice(-4)}</ExtLink>} />
+      <dl className="mt-3 divide-y divide-line text-sm">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex gap-3 py-2"><dt className="w-28 shrink-0 text-faint">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>
+        ))}
+      </dl>
+      <p className="mt-2 text-xs text-faint">From public RPC nodes and Sourcify.</p>
+    </Card>
   );
 }
 
@@ -375,7 +423,44 @@ function Footer({ res }: { res: AnalysisResult }) {
 const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 const cleanQuote = (q?: string) => q?.replace(/^…|…$/g, "").trim();
-const capText = (cap: string) => ({ no_verified_trigger: "Capped: no verified trigger", covered_recent: "Capped: recently covered" }[cap] ?? `Capped (${cap})`);
+const capText = (cap: string, fit?: FitNote[]) => cap === "firm_fit"
+  ? `Capped: ${tightest(fit)?.text.replace(/\.$/, "") ?? "outside your firm's fit"}`
+  : ({ no_verified_trigger: "Capped: no verified trigger", covered_recent: "Capped: recently covered" }[cap] ?? `Capped (${cap})`);
+const tightest = (fit?: FitNote[]) => fit?.filter((n) => n.effect === "cap").sort((a, b) => (a.cap ?? 10) - (b.cap ?? 10))[0];
+
+/* ---------------- fit for the firm running the analysis ---------------- */
+
+const FIT_STYLE: Record<FitNote["effect"], { dot: string; label: string }> = {
+  cap: { dot: "bg-rose-400", label: "Limits score" },
+  lower: { dot: "bg-amber-300", label: "Lowers fit" },
+  boost: { dot: "bg-accent", label: "Raises fit" },
+  note: { dot: "bg-sky-400", label: "Note" },
+};
+
+function FirmFit({ res, service }: { res: AnalysisResult; service: string }) {
+  const notes = res.scores.find((s) => s.service === service)?.fit ?? [];
+  const order = { cap: 0, lower: 1, note: 2, boost: 3 } as const;
+  const sorted = [...notes].sort((a, b) => order[a.effect] - order[b.effect] || (a.cap ?? 10) - (b.cap ?? 10));
+  return (
+    <Card className="p-5">
+      <CardHead icon={<Icon.check />} tone="violet" title={`Fit for ${res.firm!.name}`} note="From your firm profile" />
+      {sorted.length ? (
+        <ul className="mt-3 divide-y divide-line">
+          {sorted.map((n) => (
+            <li key={n.text} className="flex items-start gap-3 py-2.5">
+              <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${FIT_STYLE[n.effect].dot}`} />
+              <span className="flex-1 text-[15px]">{n.text}</span>
+              <span className="shrink-0 text-sm text-faint">{n.effect === "cap" ? `max ${n.cap}/10` : FIT_STYLE[n.effect].label}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-3 text-sm text-muted">Matches your ideal clients, stack and deal size. Nothing in your profile holds this one back.</p>}
+      <p className="mt-3 border-t border-line pt-3 text-sm text-faint">
+        <a href="/onboarding" className="underline decoration-white/20 underline-offset-4 hover:text-accent">Edit your firm profile</a> to change what counts.
+      </p>
+    </Card>
+  );
+}
 
 /** "Penetration Testing — Morpho operates…" → "Morpho operates…" (the service is already named). */
 function stripName(angle: string, name: string): string {
@@ -396,7 +481,9 @@ function exportMarkdown(res: AnalysisResult) {
     const b = res.briefs.find((x) => x.service === s.service);
     lines.push(`## ${serviceName(res, s.service)} — ${s.final}/10${b ? ` · Priority ${b.priority}` : ""}`);
     if (!b) { lines.push(`No brief: ${whyNoBrief(res, s.service)}`, ""); continue; }
-    lines.push(stripName(b.entryAngle, serviceName(res, s.service)), "", "**Why now**");
+    lines.push(stripName(b.entryAngle, serviceName(res, s.service)), "");
+    if (s.fit?.length) lines.push(`**Fit for ${res.firm?.name ?? "your firm"}**`, ...s.fit.map((n) => `- ${n.text}`), "");
+    lines.push("**Why now**");
     for (const w of b.whyNow) lines.push(`- ${w.date ? `${w.date} ` : ""}${w.text}${w.sourceUrl ? ` (${w.sourceUrl})` : ""}`);
     lines.push("", "**Decision makers**");
     for (const d of b.decisionMakers) lines.push(d.found ? `- ${d.name ?? d.handle} — ${d.role}${d.handle ? ` ${d.handle}` : ""}` : `- To find: ${d.role}`);

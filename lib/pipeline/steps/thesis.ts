@@ -41,16 +41,17 @@ function heuristicThesis(ctx: AnalysisContext, deps: StepDeps, service: string):
   const p = ctx.profile!;
 
   const gapText = {
-    none: `no existing ${svc.name.toLowerCase()} found`,
-    stale: `existing coverage looks stale`,
-    partial: `only partial / undated coverage found`,
-    unknown: `coverage unknown`,
-    covered: `already appears covered`,
+    none: `no existing ${svc.name.toLowerCase()} was found`,
+    stale: `its existing coverage looks stale`,
+    partial: `only partial or undated coverage was found`,
+    unknown: `its current coverage is unknown`,
+    covered: `it already appears covered`,
   }[post];
+  const who = `${p.name ?? "This project"} (${[p.segments.join(", "), p.stage?.replace(/_/g, " ")].filter(Boolean).join(" · ")})`;
 
   return {
     service,
-    summary: `${p.name ?? "This project"} (${p.segments.join(", ")}, stage: ${p.stage})${best ? ` ${triggerPhrase(best)},` : ""} — ${gapText}.`,
+    summary: best ? `${who} ${triggerPhrase(best)}, and ${gapText}.` : `${who}: ${gapText}.`,
     evidenceFactIds: facts.filter((f) => f.kind === "fact").map((f) => f.id),
     inferences: facts.filter((f) => f.kind === "inference").map((f) => f.quote ?? `${f.key}: ${JSON.stringify(f.value)}`),
     counterSignals: [

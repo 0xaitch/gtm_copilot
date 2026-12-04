@@ -120,18 +120,18 @@ const Url = z.string().trim().max(300);
 
 export const FirmProfile = z.object({
   version: z.literal(1),
-  // Step 1: who
+  // Step 1: who (absent for a quick setup from the front page: just the firm's website)
   person: z.object({
     name: z.string().trim().min(1).max(80),
     role: z.enum(["bd", "founder", "auditor", "ops", "other"]),
     email: z.string().trim().max(200),
     handle: z.string().trim().max(100).default(""),  // X, GitHub or LinkedIn
-  }),
+  }).optional(),
   verification: z.object({
     level: z.enum(["unverified", "domain", "verified"]),
     checks: z.array(z.string()).default([]),
     at: z.string().optional(),
-  }),
+  }).default({ level: "unverified", checks: [] }),
   // Step 2: sources
   company: z.object({
     name: z.string().trim().min(1).max(100),
@@ -147,8 +147,8 @@ export const FirmProfile = z.object({
   services: z.array(FirmServiceKey).min(1),     // ranked: first = sell first
   languages: z.array(z.string()).default([]),
   chains: z.array(z.string()).default([]),
-  teamSize: TeamSize,
-  tier: FirmTier,
+  teamSize: TeamSize.optional(),
+  tier: FirmTier.default("boutique"),
   auditsPerYear: z.number().int().min(0).max(5000).optional(),
   notableClients: z.array(z.string().max(80)).max(20).default([]),
   // Step 4: preferences
@@ -156,7 +156,7 @@ export const FirmProfile = z.object({
     minUsd: z.number().min(0).default(0),
     sweetSpotUsd: z.tuple([z.number().min(0), z.number().min(0)]).optional(),
   }).prefault({}),
-  capacity: z.enum(["available_now", "2_4_weeks", "1_2_months", "booked_out"]),
+  capacity: z.enum(["available_now", "2_4_weeks", "1_2_months", "booked_out"]).default("available_now"),
   icp: z.object({
     segments: z.array(Segment).default([]),
     stages: z.array(Stage).default([]),
@@ -164,12 +164,33 @@ export const FirmProfile = z.object({
   }).prefault({}),
   exclusions: z.array(z.string().max(60)).max(20).default([]),
   competitors: z.array(z.string().max(60)).max(10).default([]),
-  channels: z.array(Channel).min(1),
-  tone: z.enum(["technical", "friendly", "formal", "brief"]),
+  channels: z.array(Channel).min(1).default(["telegram", "email"]),
+  tone: z.enum(["technical", "friendly", "formal", "brief"]).default("technical"),
   sampleMessages: z.array(z.string().max(2000)).max(3).default([]),
   updatedAt: z.string(),
 });
 export type FirmProfile = z.infer<typeof FirmProfile>;
+
+/**
+ * A profile from the firm's website alone (front-page setup): its detected services and stack,
+ * defaults for everything else. The full setup at /onboarding adds verification and preferences.
+ */
+export function quickProfile(d: DetectedFirm, website: string, services: FirmServiceKey[]): FirmProfile {
+  return FirmProfile.parse({
+    version: 1,
+    company: {
+      name: d.name ?? siteDomain(website) ?? website, website,
+      teamPage: d.teamPage ?? "", github: d.github ?? "", reports: d.reportsPage ?? "", x: d.x ?? "",
+    },
+    services,
+    languages: d.languages.slice(0, 8),
+    chains: d.chains.slice(0, 10),
+    teamSize: d.teamSize,
+    tier: d.tier ?? tierFor(d.teamSize, d.audits ? (d.audits.perYear ?? Math.round(d.audits.total / 5)) : undefined),
+    auditsPerYear: d.audits?.perYear,
+    updatedAt: new Date().toISOString(),
+  });
+}
 
 /** What detection found, before the person confirms it. Every field is optional. */
 export interface DetectedFirm {

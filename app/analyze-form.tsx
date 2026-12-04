@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useFirmProfile } from "./_components/firm-store";
+import { readFirmProfile, useFirmProfile } from "./_components/firm-store";
+import type { FirmProfile } from "@/lib/onboarding/profile";
 import { Landing } from "./_components/landing";
 import { Progress } from "./_components/progress";
 import { Report, type RunMeta } from "./_components/report";
@@ -15,13 +16,13 @@ import { Logo } from "./_components/ui";
  * Returns null if it was cancelled.
  */
 async function fetchAnalysis(
-  input: string, hints: string, onProgress: (p: ProgressEvent) => void, signal: AbortSignal,
+  input: string, hints: string, firm: FirmProfile | null, onProgress: (p: ProgressEvent) => void, signal: AbortSignal,
 ): Promise<AnalysisResult | null> {
   try {
     const r = await fetch("/api/analyze", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ input, stream: true, ...(hints.trim() ? { hints } : {}) }),
+      body: JSON.stringify({ input, stream: true, ...(hints.trim() ? { hints } : {}), ...(firm ? { firm } : {}) }),
       signal,
     });
     if (!r.ok || !r.body) return (await r.json().catch(() => ({ error: `Request failed (${r.status})` }))) as AnalysisResult;
@@ -66,7 +67,7 @@ export function AnalyzeForm({ initialQuery, playbook }: { initialQuery?: string;
     const ac = new AbortController();
     abortRef.current = ac;
     const t0 = Date.now();
-    const r = await fetchAnalysis(q, h, setProgress, ac.signal);
+    const r = await fetchAnalysis(q, h, readFirmProfile(), setProgress, ac.signal);
     if (abortRef.current !== ac) return; // superseded or cancelled
     abortRef.current = null;
     setRes(r);
@@ -105,6 +106,12 @@ export function AnalyzeForm({ initialQuery, playbook }: { initialQuery?: string;
     setCancelled(false);
     setInput("");
     window.history.replaceState(null, "", window.location.pathname);
+  }
+
+  /** Back to the landing page, scrolled to the firm setup box. */
+  function setupFirm() {
+    home();
+    setTimeout(() => document.getElementById("firm")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60); // after the landing renders
   }
 
   // "/" jumps to the search box from anywhere (unless you're already typing)
@@ -163,15 +170,23 @@ export function AnalyzeForm({ initialQuery, playbook }: { initialQuery?: string;
               <SearchBar size="sm" value={input} onChange={setInput} onSubmit={() => start(input)} loading={loading} inputRef={inputRef} />
             </div>
           )}
-          <Link href="/onboarding" className={`ml-auto inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-1.5 text-sm transition ${firm ? "border-line-2 text-muted hover:border-accent/40 hover:text-ink" : "border-accent/40 bg-accent/[0.06] text-accent hover:bg-accent/10"}`}
-            title={firm ? "Edit your firm profile" : "Tell us about your firm to tailor every analysis"}>
-            {firm ? <>Firm · <span className="text-ink">{firm.company.name}</span>{firm.verification.level !== "unverified" && <span className="h-2 w-2 rounded-full bg-accent" />}</> : "Set up your firm"}
-          </Link>
-          {playbook && (
-            <span className="hidden items-center gap-2 rounded-full border border-line-2 px-4 py-1.5 text-sm text-muted sm:inline-flex"
-              title="Services, triggers, buyer roles and templates come from this playbook">
-              <span className="h-2 w-2 rounded-full bg-accent" /> Playbook loaded · {playbook.services} services
-            </span>
+          {firm ? (
+            <Link href="/onboarding" className="ml-auto inline-flex shrink-0 items-center gap-2 rounded-full border border-line-2 px-4 py-1.5 text-sm text-muted transition hover:border-accent/40 hover:text-ink"
+              title="Reports rank only your firm's services. Edit your firm profile">
+              Firm · <span className="text-ink">{firm.company.name}</span>{firm.verification.level !== "unverified" && <span className="h-2 w-2 rounded-full bg-accent" />}
+            </Link>
+          ) : (
+            <>
+              {playbook && (
+                <span className="ml-auto hidden items-center gap-2 rounded-full border border-line-2 px-4 py-1.5 text-sm text-muted sm:inline-flex"
+                  title="No firm set up: reports check every security service">
+                  <span className="h-2 w-2 rounded-full bg-sky-400" /> Project view · {playbook.services} services
+                </span>
+              )}
+              <button onClick={setupFirm} className={`${playbook ? "" : "ml-auto "}inline-flex shrink-0 items-center gap-2 rounded-full border border-accent/40 bg-accent/[0.06] px-4 py-1.5 text-sm text-accent transition hover:bg-accent/10`}>
+                Security firm? Tailor it
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -191,7 +206,7 @@ export function AnalyzeForm({ initialQuery, playbook }: { initialQuery?: string;
         {res?.error && (
           <p className="mx-auto mt-6 max-w-4xl rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-3 text-rose-200">{res.error}</p>
         )}
-        {res && !res.error && meta && <Report res={res} meta={meta} onRerun={() => start(input, meta.hints)} />}
+        {res && !res.error && meta && <Report res={res} meta={meta} onRerun={() => start(input, meta.hints)} onSetupFirm={setupFirm} />}
       </main>
     </div>
   );

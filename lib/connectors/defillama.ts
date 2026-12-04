@@ -21,6 +21,7 @@ export interface LlamaProtocol {
   github?: string[];
   description?: string;
   parentProtocol?: string;    // "parent#jito" — groups a project's listings (staking, DAO, MEV…)
+  address?: string | null;    // main token/contract, "0x…" or "chain:0x…"
 }
 
 export interface LlamaParent { id: string; name: string; url?: string; twitter?: string | null }
@@ -156,6 +157,15 @@ export async function findProtocolByDomain(domain: string): Promise<LlamaProtoco
     matches = all.filter((p) => p.parentProtocol && parents.has(p.parentProtocol));
   }
   return pickForHandle(matches, label);
+}
+
+/** The listing whose main token/contract is this address (any chain). */
+export async function findProtocolByAddress(addresses: string[]): Promise<LlamaProtocol | null> {
+  const all = await llamaProtocols();
+  const want = new Set(addresses.map((a) => a.toLowerCase()));
+  if (!all || !want.size) return null;
+  const hits = all.filter((p) => p.address && want.has(p.address.toLowerCase().replace(/^[a-z0-9_-]+:/, "")));
+  return pickBest(hits.filter((p) => p.url)) ?? null;
 }
 
 /** DefiLlama category → our Segment vocabulary. */

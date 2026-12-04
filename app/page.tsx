@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { FIRM_SERVICES } from "@/lib/onboarding/profile";
 import { defaultPreset, loadPreset } from "@/lib/rubrik/load";
 import type { PlaybookInfo } from "./_components/types";
 import { AnalyzeForm } from "./analyze-form";
@@ -20,12 +21,12 @@ async function SearchFromUrl({ searchParams, playbook }: { searchParams: PagePro
   return <AnalyzeForm initialQuery={initialQuery} playbook={playbook} />;
 }
 
-/** How many services the playbook covers, for the header pill (never its name or content). */
+/** How many services project view checks, for the header pill (never the playbook's name or content). */
 async function playbookInfo(): Promise<PlaybookInfo | undefined> {
   "use cache"; // read once and reused; the playbook file rarely changes
   try {
-    const r = await loadPreset(defaultPreset());
-    return { services: r.services.length };
+    await loadPreset(defaultPreset()); // the playbook must load for analyses to work
+    return { services: FIRM_SERVICES.length };
   } catch {
     return undefined;
   }

@@ -7,7 +7,7 @@ import type { Step } from "../types";
 
 export const filter: Step = {
   name: "filter",
-  async run(ctx, { rubrik }) {
+  async run(ctx, { rubrik, firm }) {
     if (!ctx.profile) return { halted: { stage: "filter", reason: "No profile built." } };
     const web3 = isWeb3(ctx.profile);
     if (rubrik.scope === "web3" && !web3) {
@@ -20,7 +20,12 @@ export const filter: Step = {
     if (!candidates.length) {
       return {
         candidates,
-        halted: { stage: "filter", reason: `Out of ICP — segments [${ctx.profile.segments.join(", ")}] match no service in the rubrik.` },
+        halted: {
+          stage: "filter",
+          reason: firm
+            ? `Not a fit for ${firm.company.name}: a ${ctx.profile.segments.join(", ")} project doesn't buy any of the services you sell.`
+            : `Out of ICP — segments [${ctx.profile.segments.join(", ")}] match no service in the rubrik.`,
+        },
       };
     }
     return { candidates };

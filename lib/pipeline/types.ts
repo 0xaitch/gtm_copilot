@@ -5,6 +5,8 @@ import type { Rubrik, ServiceDef } from "@/lib/rubrik/schema";
 import type { LLMClient } from "@/lib/ai/client";
 import type { Fetcher } from "@/lib/connectors/web";
 import type { XClient, XUsage } from "@/lib/connectors/x";
+import type { FirmProfile } from "@/lib/onboarding/profile";
+import type { ContractInfo } from "@/lib/connectors/contract";
 
 export const STAGES = [
   "resolve", "discover", "collect", "extract", "enrich", "profile", "filter",
@@ -30,6 +32,8 @@ export interface AnalysisContext {
     blogPages?: string[];
     resolutionConfidence?: number;
   };
+  /** When the input was a contract address: where it's deployed and what its source says. */
+  contract?: ContractInfo;
   /** Optional extra leads from the user: team X handles and URLs they spotted themselves. */
   hints: { handles: string[]; urls: string[] };
   links: string[];                  // discovered candidate URLs
@@ -57,6 +61,8 @@ export interface StepDeps {
   llm: LLMClient | null;            // null → heuristic fallbacks
   x: XClient | null;                // null → no X API (free sources only)
   now: Date;
+  /** The security firm running the analysis (its rubrik is already tailored to it). */
+  firm?: FirmProfile;
 }
 
 export interface Step {

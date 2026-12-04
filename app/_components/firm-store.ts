@@ -20,6 +20,16 @@ export function clearFirmProfile() {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/** The saved profile right now (for sending with a request), or null. */
+export function readFirmProfile(): FirmProfile | null {
+  try {
+    const r = FirmProfile.safeParse(JSON.parse(localStorage.getItem(KEY) ?? "null"));
+    return r.success ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
 function subscribe(cb: () => void) {
   window.addEventListener("storage", cb);
   window.addEventListener(EVENT, cb);

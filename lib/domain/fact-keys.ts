@@ -17,4 +17,5 @@ export const FK = {
   language: "language",
   codeActivity: "code_activity",   // { lastPushAt, repo }
   codeLoc: "code_loc",             // number (estimate → inference)
+  contract: "contract",            // { address, chain, verified, upgradeable, … } for a contract address input
 } as const;

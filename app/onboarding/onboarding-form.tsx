@@ -68,10 +68,31 @@ const noSubscribe = () => () => {};
 /** Reads the saved draft once on the client, then hands it to the form. */
 export function Onboarding() {
   const raw = useSyncExternalStore(noSubscribe, () => localStorage.getItem(DRAFT_KEY) ?? "", () => null);
-  if (raw === null) return <Shell><div className="h-96 animate-pulse rounded-2xl bg-panel/60" /></Shell>;
+  const saved = useSyncExternalStore(noSubscribe, () => localStorage.getItem("gtm.firmProfile") ?? "", () => null);
+  if (raw === null || saved === null) return <Shell><div className="h-96 animate-pulse rounded-2xl bg-panel/60" /></Shell>;
   let initial = EMPTY;
-  try { if (raw) initial = { ...EMPTY, ...(JSON.parse(raw) as Partial<Draft>) }; } catch { /* start fresh */ }
+  try {
+    if (raw) initial = { ...EMPTY, ...(JSON.parse(raw) as Partial<Draft>) };
+    else if (saved) initial = draftFrom(FirmProfile.parse(JSON.parse(saved))); // continue from the front-page setup
+  } catch { /* start fresh */ }
   return <Shell><Form initial={initial} /></Shell>;
+}
+
+/** A saved profile (e.g. from the front-page setup) as a draft to complete. */
+function draftFrom(p: FirmProfile): Draft {
+  return {
+    ...EMPTY,
+    person: p.person ? { ...EMPTY.person, ...p.person } : EMPTY.person,
+    company: { ...EMPTY.company, ...p.company },
+    verification: { level: p.verification.level, checks: p.verification.checks, misses: [], at: p.verification.at },
+    services: p.services, languages: p.languages, chains: p.chains, teamSize: p.teamSize,
+    auditsPerYear: p.auditsPerYear ? String(p.auditsPerYear) : "", notableClients: p.notableClients,
+    minUsd: p.deal.minUsd ? String(p.deal.minUsd) : "",
+    sweetLow: p.deal.sweetSpotUsd ? String(p.deal.sweetSpotUsd[0]) : "", sweetHigh: p.deal.sweetSpotUsd ? String(p.deal.sweetSpotUsd[1]) : "",
+    capacity: p.capacity, segments: p.icp.segments, stages: p.icp.stages, minRaised: p.icp.minRaisedUsd ? String(p.icp.minRaisedUsd) : "",
+    exclusions: p.exclusions, competitors: p.competitors.join(", "), channels: p.channels, tone: p.tone,
+    samples: p.sampleMessages.length ? p.sampleMessages : [""],
+  };
 }
 
 function Shell({ children }: { children: ReactNode }) {
@@ -699,7 +720,7 @@ function Done({ profile }: { profile: FirmProfile }) {
       <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-accent/10 text-accent"><Icon.check width={26} height={26} /></span>
       <h1 className="mt-5 text-3xl font-bold">{profile.company.name} is set up</h1>
       <p className="mt-2 text-muted">
-        {TIER_LABEL[profile.tier]} firm · {profile.teamSize} people · leading with {services[0]}
+        {TIER_LABEL[profile.tier]} firm{profile.teamSize ? ` · ${profile.teamSize} people` : ""} · leading with {services[0]}
         {profile.verification.level !== "unverified" ? "" : " · not verified yet"}
       </p>
       <div className="mt-6 flex flex-wrap gap-2">{services.map((s) => <Badge key={s} tone="good">{s}</Badge>)}</div>

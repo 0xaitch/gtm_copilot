@@ -1,5 +1,6 @@
 import type { Channel, Fact, Posture, PostureStatus, Profile, ProspectBrief, ServiceScore, Thesis, Trigger } from "@/lib/domain/types";
 import type { StageName } from "@/lib/pipeline/types";
+import type { ContractInfo } from "@/lib/connectors/contract";
 
 export interface OutreachTemplate { id: string; service: string; channel: Channel; subject?: string; body: string }
 
@@ -24,6 +25,10 @@ export interface AnalysisResult {
   notes?: string[];
   usage?: { x?: { userReads: number; postReads: number; estUsd: number } };
   halted?: { stage: string; reason: string };
+  /** Set when the input was a contract address. */
+  contract?: ContractInfo;
+  /** The firm this analysis was tailored to. Absent → project view (every service). */
+  firm?: { name: string; tier: string };
   rubrik?: { thesisMinScore: number; services: { key: string; name: string }[]; templates?: OutreachTemplate[] };
   error?: string;
 }

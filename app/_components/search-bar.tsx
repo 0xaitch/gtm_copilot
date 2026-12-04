@@ -25,8 +25,8 @@ export function SearchBar({ value, onChange, onSubmit, loading, size, inputRef, 
           ref={inputRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Project website or @xhandle"
-          aria-label="Project website or X handle"
+          placeholder={lg ? "Website, @xhandle or contract address" : "Website, @handle or 0x…"}
+          aria-label="Project website, X handle or contract address"
           className={`min-w-0 flex-1 bg-transparent outline-none placeholder:text-faint ${lg ? "ml-3 text-xl" : "ml-2.5 font-mono text-sm"}`}
         />
         <kbd className="ml-2 rounded-md border border-line-2 px-1.5 text-xs text-faint">/</kbd>

@@ -110,6 +110,14 @@ export const SubScores = z.object({
 });
 export type SubScores = z.infer<typeof SubScores>;
 
+/** Why a score was adjusted for the firm running the analysis (shown in the report). */
+export const FitNote = z.object({
+  text: z.string(),
+  effect: z.enum(["cap", "lower", "boost", "note"]),
+  cap: z.number().optional(),
+});
+export type FitNote = z.infer<typeof FitNote>;
+
 export const ServiceScore = z.object({
   service: z.string(),
   sub: SubScores,
@@ -117,6 +125,8 @@ export const ServiceScore = z.object({
   capApplied: z.string().optional(),
   final: z.number().int().min(1).max(10),
   confidence: Confidence,
+  /** Adjustments for the firm's profile, when one was used. */
+  fit: z.array(FitNote).optional(),
 });
 export type ServiceScore = z.infer<typeof ServiceScore>;
 
@@ -158,5 +168,5 @@ export const ProspectBrief = z.object({
 });
 export type ProspectBrief = z.infer<typeof ProspectBrief>;
 
-export const InputType = z.enum(["url", "x"]);
+export const InputType = z.enum(["url", "x", "contract"]);
 export type InputType = z.infer<typeof InputType>;
