@@ -2,7 +2,7 @@
 
 **Which Web3 projects are likely to buy a security service right now — and who do I talk to?**
 
-**Live app: [gtm-copilot-five.vercel.app](https://gtm-copilot-five.vercel.app)**
+**Live app: [security-gtm-copilot.vercel.app](https://security-gtm-copilot.vercel.app)**
 
 Selling audits, pentests or SOC 2 to crypto projects usually means hours of manual research per lead:
 checking the website, GitHub, past audits, funding news, launch dates, and hunting for the right person.
