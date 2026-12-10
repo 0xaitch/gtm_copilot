@@ -56,9 +56,15 @@ export function FirmSetup() {
             <p className="font-semibold">Reports are tailored for {firm.company.name}</p>
             <p className="text-sm text-muted">Ranking only the {firm.services.length} service{firm.services.length === 1 ? "" : "s"} you sell{firm.verification.level === "unverified" ? "" : " · verified"}.</p>
           </div>
-          <Button onClick={() => { setEditing(true); setFound({ d: { services: [], languages: [], chains: [], people: [], notes: [] }, website: firm.company.website, picked: [...firm.services] }); }}>Edit services</Button>
-          <Link href="/onboarding" className="inline-flex items-center gap-2 rounded-xl border border-line-2 px-4 py-2 text-sm text-ink/90 hover:border-white/25">Full setup</Link>
-          <Button onClick={clearFirmProfile} title="Show every service again (project view)">Switch to project view</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button className="px-3 py-1.5 text-[13px]" onClick={() => { setEditing(true); setFound({ d: { services: [], languages: [], chains: [], people: [], notes: [] }, website: firm.company.website, picked: [...firm.services] }); }}>Edit services</Button>
+            <Button className="px-3 py-1.5 text-[13px]" onClick={clearFirmProfile} title="Show every service again (project view)">Switch to project view</Button>
+            <Link href="/onboarding"
+              title="Verify your firm and set ideal clients, deal size and capacity"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-6 py-3 text-base font-semibold text-accent-ink shadow-[0_0_28px_-4px_rgb(195_242_61/0.6)] transition hover:brightness-110">
+              {firm.person ? "Edit full setup" : "Continue setting up"} <Icon.arrow width={18} height={18} />
+            </Link>
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">{firm.services.map((k) => <Badge key={k} tone="good">{label(k)}</Badge>)}</div>
       </Card>

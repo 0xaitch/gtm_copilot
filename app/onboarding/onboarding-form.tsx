@@ -724,7 +724,7 @@ function Done({ profile }: { profile: FirmProfile }) {
         {profile.verification.level !== "unverified" ? "" : " · not verified yet"}
       </p>
       <div className="mt-6 flex flex-wrap gap-2">{services.map((s) => <Badge key={s} tone="good">{s}</Badge>)}</div>
-      <p className="mt-6 text-sm text-faint">Your profile is saved in this browser. You can redo this setup any time.</p>
+      <p className="mt-6 text-sm text-faint">Your profile is saved in this browser and on our server. You can redo this setup any time.</p>
       <div className="mt-8 flex gap-3">
         <Link href="/" className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 font-semibold text-accent-ink hover:brightness-110">
           Start analyzing <Icon.arrow width={16} height={16} />

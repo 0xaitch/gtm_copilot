@@ -43,8 +43,16 @@ drafts use generic templates written in your firm's tone.
 
 For more, the **full setup** (`/onboarding`) is a 5-step questionnaire: your role, ideal clients, deal
 sizes, capacity, competitors and tone. It also verifies you belong to the firm with a code sent to your
-work email, plus a check against the firm's team page and GitHub organization. The profile is stored in
-your browser only.
+work email, plus a check against the firm's team page and GitHub organization. Reports read the profile
+from your browser, and a copy is saved to the database (one record per browser). A firm only shows as
+verified when the signed verification cookie proves it, not because the profile says so.
+
+### Admin page
+
+`/admin` (behind `ADMIN_TOKEN`) shows how many people are on the site right now, live, through
+Supabase Realtime presence. It also shows which pages they're on, whether they set up a firm, and every
+saved firm profile with its services and verification. Presence sends only the page path and whether a
+firm is set up. Nothing about visitors is stored.
 
 ### For projects: what security does my project need?
 
@@ -218,6 +226,7 @@ resolve → discover → collect → extract → enrich → profile → filter (
 | X API v2 | optional, paid `X_BEARER_TOKEN` | Posts, affiliates, bios |
 | Public EVM RPC nodes (publicnode) | — | Where a contract is deployed, and proxy implementations |
 | Sourcify | — | Verified contract source, compiler and language |
+| Supabase (free plan) | `SUPABASE_*` (set by the Vercel Marketplace) | Saved firm profiles (`supabase/migrations/0002_firm_profiles.sql`) and the live user count |
 | Resend | optional `RESEND_API_KEY`, `MAIL_FROM` | Emails the firm verification code (in development the code is shown on screen) |
 
 ### Firm profiles
@@ -275,4 +284,5 @@ On Windows PowerShell, use `npm.cmd run dev` if script execution is blocked.
 - [x] Reports tailored to each firm's services, with firm fit checks
 - [x] Project view and contract address analysis
 - [ ] Non-EVM contracts (Solana, Move chains)
-- [ ] Store firm profiles server-side, so they follow the user across devices
+- [x] Save firm profiles to a database, with a live admin page
+- [ ] Sign-in, so a firm profile follows the user across devices
