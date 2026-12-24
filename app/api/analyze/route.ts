@@ -10,6 +10,7 @@ import { catalogueRubrik, tailorRubrik } from "@/lib/onboarding/tailor";
 import { defaultPreset, loadPreset } from "@/lib/rubrik/load";
 import { Rubrik } from "@/lib/rubrik/schema";
 import type { ProgressEvent } from "@/app/_components/types";
+import { callerOf } from "@/lib/scan-key";
 
 export const maxDuration = 120;
 
@@ -28,6 +29,8 @@ class Cancelled extends Error {}
 
 // TODO: auth (Clerk) + tenant rubrik from DB + persist analysis to Supabase
 export async function POST(request: Request) {
+  // Visitors are served as before; only a wrong tracker key is refused (see lib/scan-key.ts).
+  if (callerOf(request) === "invalid") return Response.json({ error: "Invalid scan key" }, { status: 401 });
   const parsed = Body.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return Response.json({ error: "Provide { input: website or X handle }" }, { status: 400 });
 
