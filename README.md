@@ -249,6 +249,17 @@ services offered, target segments per service, buying triggers (with weight and 
 buyer personas, pricing, scoring weights and caps. The included `web3-security.yaml` uses illustrative
 placeholder numbers. Keep real configs in `rubrik/private/` (git-ignored).
 
+### Audit Radar: daily leads that feed into scans
+
+[Audit Radar](https://github.com/0xaitch/audit-radar#readme) is a companion lead tracker. Every day it reads
+DefiLlama and GitHub, finds crypto projects whose code is moving towards an audit, ranks them, and sends the
+best ones here for a full scan through `POST /api/analyze`. Its README explains the whole architecture:
+collection, scoring, scans, CRM and outreach.
+
+It identifies itself with the `x-scan-key` header. When `SCAN_KEY` is set here, a matching key marks the
+caller as trusted, and a wrong key is refused with 401. Requests without the header work exactly as they do
+for any visitor (`lib/scan-key.ts`).
+
 ### Run locally
 
 Requires Node 22 or newer.
